@@ -116,6 +116,32 @@ that, decyde pushes the answer to an agent that has gone quiet:
 Pushed answers start with `[decyde]` and tell the agent to run `decyde ack <id>`.
 Both UIs show whether each answer was delivered and acknowledged.
 
+## Several hosts, one inbox
+
+Agents on other machines can ask you too. Pick one host as the hub, ideally one that is
+always on, and join the others to it:
+
+```sh
+decyde hub join "ssh me@box"                 # an ask-only host: its agents' questions go to the hub
+decyde hub join "ssh me@box" --full-inbox    # also show and answer every question here
+decyde hub status
+```
+
+Then restart the decyde service. Members connect to the hub over SSH; pass `--command`
+if `decyde` is not on the hub's PATH for non-interactive logins. The hub needs no setup
+and never connects to members, and nothing listens on the network. Run Telegram on the
+hub only.
+
+Agents keep using their local question numbers, and only the host whose agent asked
+delivers the answer, through the routes above. Other hosts show the question as
+`mac #12`. If the hub is unreachable, questions wait on the asking host and are
+forwarded when it is back. If you answer the same question in two places, the first
+answer wins. A forced command in the hub's `authorized_keys`
+(`command="decyde remote --as mac",restrict ssh-ed25519 ...`) keeps a member's key from
+getting a shell and pins its name, but that member can still read and answer the whole
+inbox.
+Design notes: [docs/federation.md](docs/federation.md).
+
 ## For agents
 
 ```sh
@@ -143,7 +169,8 @@ The full protocol agents follow is in [`decyde/protocol.py`](decyde/protocol.py)
 | `decyde open` | Web UI in your browser |
 | `decyde status` | What is installed and running, and whether an update is out |
 | `decyde update` | Install the latest version and refresh agent instructions and hooks |
-| `decyde config [key] [value]` | `name`, `claude_stop_wait_minutes`, `splash`, `update_check` |
+| `decyde config [key] [value]` | `name`, `host_name`, `claude_stop_wait_minutes`, `splash`, `update_check` |
+| `decyde hub join\|leave\|status` | Share one inbox across hosts (see above) |
 | `decyde setup` / `decyde uninstall [--purge]` | Install or remove |
 
 Once a day the server reads the latest release of this repo on GitHub so the UIs can

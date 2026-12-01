@@ -202,9 +202,13 @@ def record_answer(conn, qid: int, text: str, background: bool = True, deliver_no
     the server, which is restarted on every upgrade, so a long-open TUI never delivers
     with stale code. `attachments` are images already saved (see decyde.attachments)."""
     attachments = attachments or []
+    # A question from another host is delivered by that host, never from here: 'remote' is a
+    # state deliver() never claims. `sync` marks it for the member loop to report to the hub.
     conn.execute(
         "UPDATE questions SET status='answered', answer=?, attachments=?, answered_at=?, updated_at=?, "
-        "delivery='pending', delivered_at=NULL, acknowledged_at=NULL WHERE id=?",
+        "delivery=CASE WHEN origin_host IS NULL THEN 'pending' ELSE 'remote' END, "
+        "sync=CASE WHEN sync IS NULL THEN NULL ELSE 'dirty' END, "
+        "delivered_at=NULL, acknowledged_at=NULL WHERE id=?",
         (with_tokens(text, len(attachments)), json.dumps(attachments) if attachments else None, now(), now(), qid),
     )
     if not deliver_now:
@@ -218,6 +222,7 @@ def record_answer(conn, qid: int, text: str, background: bool = True, deliver_no
 def dismiss_question(conn, qid: int) -> None:
     conn.execute(
         "UPDATE questions SET status='cancelled', updated_at=?, "
+        "sync=CASE WHEN sync IS NULL THEN NULL ELSE 'dirty' END, "
         "answer=COALESCE(answer, ?) WHERE id=?",
         (now(), f"Dismissed by {human_name()} without an answer.", qid),
     )

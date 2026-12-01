@@ -160,6 +160,8 @@ const MAX_IMAGES = 10, MAX_BYTES = 20 * 1024 * 1024;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const qidLabel = q => q.origin_host ? `${q.origin_host} #${q.origin_id ?? q.id}` : `#${q.id}`;
+const hostTag = (q, text) => q.origin_host ? `${q.origin_host} · ${text}` : text;
 function ago(iso) {
   const s = (Date.now() - new Date(iso)) / 1000;
   if (s < 60) return "just now";
@@ -209,7 +211,7 @@ function card(q, fresh) {
   const isOpen = q.status === "open";
   const cls = ["card", q.status, q.urgency, expanded.has(q.id) || (isOpen && tab === "open") ? "expanded" : "", fresh ? "fresh" : ""].join(" ");
   const who = [
-    ["agent", `${q.agent}${q.agent_name ? " / " + q.agent_name : ""}`],
+    ["agent", hostTag(q, `${q.agent}${q.agent_name ? " / " + q.agent_name : ""}`)],
     ["working on", q.task],
     ["project", q.project + (q.git_branch ? `  (${q.git_branch})` : "")],
     ["cwd", q.cwd],
@@ -233,8 +235,8 @@ function card(q, fresh) {
   }
   return `<article class="${cls}" id="q${q.id}">
     <div class="head" data-toggle="${q.id}">
-      <span class="id">#${q.id}</span>
-      <span class="agent" style="color:var(--${["claude","codex","grok","antigravity","gemini"].includes(q.agent) ? q.agent : "other"})">${esc(q.agent_name || q.agent)}</span>
+      <span class="id">${esc(qidLabel(q))}</span>
+      <span class="agent" style="color:var(--${["claude","codex","grok","antigravity","gemini"].includes(q.agent) ? q.agent : "other"})">${esc(hostTag(q, q.agent_name || q.agent))}</span>
       <span class="title">${esc(q.title)}</span>
       ${q.urgency === "high" && isOpen ? `<span class="pill high">blocking</span>` : ""}
       <span class="pill ${q.status}">${q.status}</span>
@@ -345,7 +347,7 @@ function chime() {
 function alertNew(qs) {
   chime();
   if ("Notification" in window && Notification.permission === "granted" && document.hidden)
-    for (const q of qs) new Notification(`${q.agent_name || q.agent} needs a decision`, { body: q.title, tag: "dhub" + q.id });
+    for (const q of qs) new Notification(`${hostTag(q, q.agent_name || q.agent)} needs a decision`, { body: q.title, tag: "dhub" + q.id });
 }
 if ("Notification" in window && Notification.permission === "default") {
   const b = $("#notif-btn"); b.hidden = false;

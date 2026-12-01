@@ -70,10 +70,20 @@ def esc(text) -> str:
     return html.escape(str(text or ""), quote=False)
 
 
+def qid_label(q: dict) -> str:
+    host = q.get("origin_host")
+    return f"{host} #{q['origin_id'] if q.get('origin_id') is not None else q['id']}" if host else f"#{q['id']}"
+
+
+def host_tag(q: dict, text: str) -> str:
+    host = q.get("origin_host")
+    return f"{host} · {text}" if host else text
+
+
 def render(q: dict) -> str:
-    who = q["agent"] + (f" · {q['agent_name']}" if q.get("agent_name") else "")
+    who = host_tag(q, q["agent"] + (f" · {q['agent_name']}" if q.get("agent_name") else ""))
     where = (q.get("project") or "") + (f" ({q['git_branch']})" if q.get("git_branch") else "")
-    parts = [f"<b>#{q['id']} {esc(q['title'])}</b>",
+    parts = [f"<b>{esc(qid_label(q))} {esc(q['title'])}</b>",
              f"<i>{esc(who)}</i>" + (f" · {esc(where)}" if where else ""),
              f"Working on: {esc(q['task'])}", "", esc(q["question"])]
     if q.get("context"):
@@ -172,8 +182,9 @@ class Bot:
             return
         q = get_question(conn, row["qid"])
         if not q or q["status"] != "open":
+            label = qid_label(q) if q else f"#{row['qid']}"
             self.api("sendMessage", chat_id=self.chat_id, reply_to_message_id=replied,
-                     text=f"#{row['qid']} is already closed.")
+                     text=f"{label} is already closed.")
             return
         doc = msg.get("document") or {}
         file_id = msg["photo"][-1]["file_id"] if msg.get("photo") else \
@@ -186,7 +197,7 @@ class Bot:
             image = attachments.entry(attachments.save(q["id"], self.download(file_id)))
         except (ValueError, RuntimeError, OSError) as e:
             self.api("sendMessage", chat_id=self.chat_id, reply_to_message_id=msg.get("message_id"),
-                     text=f"Could not take that image: {e}. #{q['id']} is still open.")
+                     text=f"Could not take that image: {e}. {qid_label(q)} is still open.")
             return
         album = msg.get("media_group_id")
         if not album:
@@ -228,9 +239,10 @@ class Bot:
             print(f"telegram album: {e}", file=sys.stderr, flush=True)
 
     def list_open(self, conn) -> None:
-        rows = conn.execute("SELECT id, agent, title FROM questions WHERE status='open' ORDER BY id").fetchall()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, agent, title, origin_host, origin_id FROM questions WHERE status='open' ORDER BY id")]
         text = "Nothing is waiting on you." if not rows else "Waiting on you:\n" + "\n".join(
-            f"#{r['id']} {r['agent']}: {r['title']}" for r in rows)
+            f"{qid_label(r)} {r['agent']}: {r['title']}" for r in rows)
         self.api("sendMessage", chat_id=self.chat_id, text=text)
         conn.execute("DELETE FROM telegram_messages WHERE qid IN (SELECT id FROM questions WHERE status='open')")
 
