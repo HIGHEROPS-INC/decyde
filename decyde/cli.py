@@ -132,6 +132,9 @@ def cmd_ask(args) -> int:
          args.context, args.why, json.dumps(args.option) if args.option else None, args.recommend, args.urgency),
     )
     qid = cur.lastrowid
+    from decyde.store import hub
+    if hub():
+        conn.execute("UPDATE questions SET sync='queued' WHERE id=?", (qid,))  # the server forwards it
     if env.get("CLAUDE_CODE_MESSAGING_SOCKET") and not herdr and not tmux_pane:
         start_relay(qid)
     if args.json:
@@ -224,6 +227,7 @@ def cmd_ack(args) -> int:
         return 1
     conn.execute(
         "UPDATE questions SET status='acknowledged', acknowledged_at=?, updated_at=?, "
+        "sync=CASE WHEN sync IN ('synced', 'dirty') THEN 'dirty' ELSE sync END, "
         "delivery=CASE WHEN delivery='pending' THEN 'skipped: agent polled first' ELSE delivery END "
         "WHERE id=?", (now(), now(), args.id))
     print(f"#{args.id} acknowledged.")
@@ -236,7 +240,8 @@ def cmd_cancel(args) -> int:
     if not q or q["status"] != "open":
         print(f"#{args.id} is not open", file=sys.stderr)
         return 1
-    conn.execute("UPDATE questions SET status='cancelled', answer=?, updated_at=? WHERE id=?",
+    conn.execute("UPDATE questions SET status='cancelled', answer=?, updated_at=?, "
+                 "sync=CASE WHEN sync IN ('synced', 'dirty') THEN 'dirty' ELSE sync END WHERE id=?",
                  (f"Withdrawn by agent: {args.reason}" if args.reason else "Withdrawn by agent.", now(), args.id))
     print(f"#{args.id} withdrawn.")
     return 0
@@ -273,7 +278,7 @@ def cmd_open(args) -> int:
 
 
 ON = lambda v: v.lower() in ("1", "true", "on", "yes")
-CONFIG_KEYS = {"name": str, "claude_stop_wait_minutes": int, "splash": ON, "update_check": ON}
+CONFIG_KEYS = {"name": str, "host_name": str, "claude_stop_wait_minutes": int, "splash": ON, "update_check": ON}
 
 
 def cmd_config(args) -> int:
@@ -390,6 +395,10 @@ def build_parser() -> argparse.ArgumentParser:
     rl = sub.add_parser("relay")  # started by `ask` inside a Claude Code session, not by people
     rl.add_argument("id", type=int)
     rl.set_defaults(fn=cmd_relay)
+
+    from decyde import federation
+    federation.add_hub_parser(sub)
+    federation.add_parser(sub)
 
     hk = sub.add_parser("hook")  # called by Claude Code, not people
     hk.add_argument("event", choices=("post-tool-use", "stop", "prompt"))

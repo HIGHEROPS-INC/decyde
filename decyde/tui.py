@@ -17,6 +17,17 @@ from decyde import __version__, attachments, splash, update
 from decyde.delivery import dismiss_question, record_answer
 from decyde.store import PORT, change_marker, connect, get_question, human_name, load_config, row_dict
 
+
+def _qid_label(q: dict) -> str:
+    host = q.get("origin_host")
+    return f"{host} #{q['origin_id'] if q.get('origin_id') is not None else q['id']}" if host else f"#{q['id']}"
+
+
+def _host_tag(q: dict, text: str) -> str:
+    host = q.get("origin_host")
+    return f"{host} · {text}" if host else text
+
+
 def tui(show_splash: bool = True) -> None:
     import curses
     import tempfile
@@ -190,7 +201,7 @@ def tui(show_splash: bool = True) -> None:
                 new = [q for q in rows if q["id"] not in st["seen"] and q["status"] == "open"]
                 if new:
                     curses.beep()
-                    st["flash"] = f"new from {new[0]['agent']}: {new[0]['title']}"
+                    st["flash"] = f"new from {_host_tag(new[0], new[0]['agent'])}: {new[0]['title']}"
             st["seen"] = {q["id"] for q in rows}
             st["rows"] = rows
 
@@ -213,7 +224,7 @@ def tui(show_splash: bool = True) -> None:
                 for para in str(text or "").splitlines() or [""]:
                     for ln in textwrap.wrap(para, wrapw) or [""]:
                         lines.append((ln, attr, None))
-            ident = q["agent"] + (f" / {q['agent_name']}" if q["agent_name"] else "")
+            ident = _host_tag(q, q["agent"] + (f" / {q['agent_name']}" if q["agent_name"] else ""))
             add(None, f"{ident}  ·  {q['project']}" + (f" ({q['git_branch']})" if q["git_branch"] else "")
                 + f"  ·  pane {q['herdr_pane'] or 'none'}  ·  asked {age(q['created_at'])} ago", C["dim"])
             add("working on", q["task"], C["dim"])
@@ -287,10 +298,12 @@ def tui(show_splash: bool = True) -> None:
             if not items:
                 put(first + 1, 3, "all clear. no agent is waiting on you." if st["view"] == 0 else "nothing here yet.", C["dim"])
             shown = items[st["scroll"]:st["scroll"] + list_h]
-            who = lambda q: q["agent_name"] or q["agent"]
+            id_w = max([5] + [len(_qid_label(q)) for q in shown])
+            who = lambda q: _host_tag(q, q["agent_name"] or q["agent"])
             # the name column fits the longest name on screen, without crowding out titles
             name_w = max([11] + [len(who(q)) for q in shown])
-            name_w = min(name_w, max(11, min(26, (W - 40) // 2)))
+            name_w = min(name_w, max(11, min(26, (W - 35 - id_w) // 2)))
+            name_x = 5 + id_w
             for row, q in enumerate(shown):
                 y, idx = first + row, st["scroll"] + row
                 selected = idx == st["sel"]
@@ -302,11 +315,11 @@ def tui(show_splash: bool = True) -> None:
                 base = C["rowsel"] if selected else 0
                 put(y, 0, "▶" if selected else " ", C["teal3"] | base)
                 put(y, 2, "!" if blocking else "●", color | base)
-                put(y, 4, f"#{q['id']:<4}", C["faint"] | base if not selected else base)
+                put(y, 4, f"{_qid_label(q):<{id_w}}", C["faint"] | base if not selected else base)
                 name = who(q) if len(who(q)) <= name_w else who(q)[:name_w - 1] + "…"
-                put(y, 10, f"{name:<{name_w}}", (C.get(q["agent"], C["other"]) | curses.A_BOLD) if not selected else base | curses.A_BOLD)
-                put(y, 12 + name_w, f"{age(q['created_at']):>4}", C["dim"] | base if not selected else base)
-                put(y, 18 + name_w, q["title"], base | (curses.A_BOLD if selected else 0), W - 19 - name_w)
+                put(y, name_x, f"{name:<{name_w}}", (C.get(q["agent"], C["other"]) | curses.A_BOLD) if not selected else base | curses.A_BOLD)
+                put(y, name_x + 2 + name_w, f"{age(q['created_at']):>4}", C["dim"] | base if not selected else base)
+                put(y, name_x + 8 + name_w, q["title"], base | (curses.A_BOLD if selected else 0), W - (name_x + 9) - name_w)
                 st["hits"].append((y, 0, W, ("sel", idx)))
             top = first + list_h
             put(top, 0, "─" * W, C["faint"])
@@ -491,7 +504,7 @@ def tui(show_splash: bool = True) -> None:
 
         def editor_answer(q, init=""):
             with tempfile.NamedTemporaryFile("w+", suffix=".md", delete=False) as f:
-                f.write(f"{init}\n\n# Answer to #{q['id']}: {q['title']}\n"
+                f.write(f"{init}\n\n# Answer to {_qid_label(q)}: {q['title']}\n"
                         "# Lines starting with '#' are ignored. Save empty to cancel.\n")
                 path = f.name
             mouse(False)
@@ -507,7 +520,7 @@ def tui(show_splash: bool = True) -> None:
 
         def compose(q, init="", first=None):
             files = {}
-            send(q, prompt_line(f"#{q['id']} > ", init, q["id"], files, first), files)
+            send(q, prompt_line(f"{_qid_label(q)} > ", init, q["id"], files, first), files)
 
         def send(q, text, files=None):
             files = {} if files is None else files
@@ -517,12 +530,12 @@ def tui(show_splash: bool = True) -> None:
                 return
             if get_question(conn, q["id"])["status"] == "cancelled":
                 attachments.discard(files.values())
-                st["flash"] = f"#{q['id']} was withdrawn by the agent"
+                st["flash"] = f"{_qid_label(q)} was withdrawn by the agent"
                 return
             text = attachments.absorb_paths(q["id"], text, files)  # paths typed in the editor
             text, images = attachments.finalize(text, files)
             record_answer(conn, q["id"], text, deliver_now=False, attachments=images)
-            st["flash"] = f"answered #{q['id']}" + (f" with {len(images)} image{'s' * (len(images) > 1)}" if images else "") \
+            st["flash"] = f"answered {_qid_label(q)}" + (f" with {len(images)} image{'s' * (len(images) > 1)}" if images else "") \
                 + " · decyde is delivering it to the agent"
 
         # ---- actions
@@ -552,9 +565,9 @@ def tui(show_splash: bool = True) -> None:
                     act(("opt", int(pick) - 1))
                 else:
                     st["flash"] = "no option picked"
-            elif kind == "dismiss" and confirm(f"dismiss #{q['id']} without answering?"):
+            elif kind == "dismiss" and confirm(f"dismiss {_qid_label(q)} without answering?"):
                 dismiss_question(conn, q["id"])
-                st["flash"] = f"dismissed #{q['id']}"
+                st["flash"] = f"dismissed {_qid_label(q)}"
             return True
 
         KEYMAP = {"q": ("quit",), "Q": ("quit",), "up": ("move", -1), "k": ("move", -1),
