@@ -30,7 +30,7 @@ from decyde.store import (HOME, change_marker, connect, get_question, host_name,
 PROTOCOL = 1
 CONTENT = ("created_at", "agent", "agent_name", "task", "project", "cwd", "git_branch", "title", "question",
            "context", "why", "options", "recommendation", "urgency", "status", "answer", "answered_at",
-           "acknowledged_at")
+           "acknowledged_at", "terminal_app", "terminal")
 STATE_PATH = HOME / "federation.json"
 PUSH_SECONDS = 2
 STREAM_PING = 15
@@ -95,11 +95,12 @@ def hub_put(conn, member: str, instance: str, row: dict, pinned: bool = False) -
         c = conn.execute(
             "INSERT INTO questions (created_at, updated_at, agent, agent_name, task, project, cwd, git_branch, "
             "title, question, context, why, options, recommendation, urgency, status, origin_host, "
-            "origin_instance, origin_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)",
+            "origin_instance, origin_id, terminal_app, terminal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?)",
             (row.get("created_at") or ts, ts, row["agent"], row.get("agent_name"), row["task"], row.get("project"),
              row.get("cwd"), row.get("git_branch"), row["title"], row["question"], row.get("context"),
              row.get("why"), json.dumps(row["options"]) if row.get("options") else None,
-             row.get("recommendation"), row.get("urgency") or "normal", member, instance, row["id"]))
+             row.get("recommendation"), row.get("urgency") or "normal", member, instance, row["id"],
+             row.get("terminal_app"), row.get("terminal")))
         hid = c.lastrowid
         q = get_question(conn, hid)
     else:
@@ -305,12 +306,13 @@ def apply_copy(conn, w: dict) -> None:
         c = conn.execute(
             "INSERT INTO questions (created_at, updated_at, agent, agent_name, task, project, cwd, git_branch, "
             "title, question, context, why, options, recommendation, urgency, status, delivery, origin_host, "
-            "origin_instance, origin_id, hub_id, sync) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','remote',?,?,?,?,"
-            "'synced')",
+            "origin_instance, origin_id, hub_id, sync, terminal_app, terminal) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','remote',?,?,?,?,'synced',?,?)",
             (w.get("created_at") or ts, ts, w["agent"], w.get("agent_name"), w["task"], w.get("project"), w.get("cwd"),
              w.get("git_branch"), w["title"], w["question"], w.get("context"), w.get("why"),
              json.dumps(w["options"]) if w.get("options") else None, w.get("recommendation"),
-             w.get("urgency") or "normal", w["origin_host"], w["origin_instance"], w["origin_id"], w["hub_id"]))
+             w.get("urgency") or "normal", w["origin_host"], w["origin_instance"], w["origin_id"], w["hub_id"],
+             w.get("terminal_app"), w.get("terminal")))
         q = get_question(conn, c.lastrowid)
     else:
         q = row_dict(r)

@@ -13,6 +13,11 @@ installer and `decyde update` install the latest release.
   locally while the hub is unreachable. `--full-inbox` also shows every question on the
   member so it can be answered there. The TUI, web inbox, and Telegram show which host
   asked (`mac #12`). Hosts that join nothing behave exactly as before.
+- **The terminal a question came from.** `decyde ask` records the asking terminal
+  (`terminal_app`, `terminal`) from Herdr's `HC_TERMINAL_ID`, Orca's `ORCA_PANE_KEY`,
+  T3 Code's `T3CODE_THREAD_ID`, or tmux, and `list --json` returns it, so terminal apps
+  can match questions to their panes. Other apps can set `DECYDE_TERMINAL_APP` and
+  `DECYDE_TERMINAL`. Forwarded questions keep it, beside `origin_host`.
 
 ## [0.7.1] - 2026-11-17
 

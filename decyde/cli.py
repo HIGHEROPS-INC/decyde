@@ -103,6 +103,26 @@ def find_tmux_pane(agent: str, cwd: str) -> tuple[str | None, str | None]:
 
 # ---------------------------------------------------------------- agent commands
 
+# Terminal apps and the variable each sets to name its pane or terminal, first match wins.
+# Apps can also set DECYDE_TERMINAL_APP and DECYDE_TERMINAL themselves.
+TERMINAL_VARS = (
+    ("herdr", "HC_TERMINAL_ID"),
+    ("orca", "ORCA_PANE_KEY"),
+    ("t3code", "T3CODE_THREAD_ID"),
+    ("herdr", "HERDR_PANE_ID"),
+    ("tmux", "TMUX_PANE"),
+)
+
+
+def terminal_id(env) -> tuple[str | None, str | None]:
+    if env.get("DECYDE_TERMINAL"):
+        return env.get("DECYDE_TERMINAL_APP") or None, env["DECYDE_TERMINAL"]
+    for app, var in TERMINAL_VARS:
+        if env.get(var):
+            return app, env[var]
+    return None, None
+
+
 def cmd_ask(args) -> int:
     agent = args.agent.lower()
     if agent not in KNOWN_AGENTS:
@@ -124,12 +144,14 @@ def cmd_ask(args) -> int:
     cur = conn.execute(
         "INSERT INTO questions (created_at, updated_at, agent, agent_name, task, project, cwd, git_branch, "
         "herdr_pane, tmux_pane, tmux_socket, session_id, inbox_socket, inbox_token, codex_thread, title, "
-        "question, context, why, options, recommendation, urgency) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "question, context, why, options, recommendation, urgency, terminal_app, terminal) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (ts, ts, agent, args.name, args.task, args.project or Path(cwd).name.strip(), cwd, git_branch(cwd),
          herdr, tmux_pane, tmux_socket, env.get("GROK_SESSION_ID") or env.get("CODEX_THREAD_ID"),
          env.get("CLAUDE_CODE_MESSAGING_SOCKET"), env.get("CLAUDE_CODE_MESSAGING_TOKEN"),
          env.get("CODEX_THREAD_ID"), args.title, args.question,
-         args.context, args.why, json.dumps(args.option) if args.option else None, args.recommend, args.urgency),
+         args.context, args.why, json.dumps(args.option) if args.option else None, args.recommend, args.urgency,
+         *terminal_id(env)),
     )
     qid = cur.lastrowid
     from decyde.store import hub
