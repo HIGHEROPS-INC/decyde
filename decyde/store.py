@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS questions (
   inbox_socket    TEXT,                   -- Claude Code session inbox, to message it directly
   inbox_token     TEXT,
   codex_thread    TEXT,                   -- Codex thread, to start a turn through its app-server
+  terminal_app    TEXT,                   -- the app the agent's terminal belongs to (herdr, orca, ...)
+  terminal        TEXT,                   -- that app's id for the terminal, for apps to match questions
   waiter_pid      INTEGER,                -- a running `decyde wait` that will hand the answer over
   relay_pid       INTEGER,                -- the asker's own relay that posts to its Claude inbox
   title           TEXT NOT NULL,
@@ -67,7 +69,7 @@ CREATE TABLE IF NOT EXISTS sessions (     -- agent sessions that turned decyde o
 );
 """
 LATE_COLUMNS = ("tmux_pane", "tmux_socket", "session_id", "inbox_socket", "inbox_token", "codex_thread",
-                "waiter_pid", "relay_pid", "why", "attachments")
+                "waiter_pid", "relay_pid", "why", "attachments", "terminal_app", "terminal")
 
 
 def now() -> str:
