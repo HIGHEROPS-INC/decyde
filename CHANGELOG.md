@@ -4,6 +4,15 @@ All notable changes to decyde. Versions follow [semantic versioning](https://sem
 each one is a [GitHub release](https://github.com/HIGHEROPS-INC/decyde/releases), and the
 installer and `decyde update` install the latest release.
 
+## [0.7.2] - 2026-12-02
+
+### Added
+- **The terminal a question came from.** `decyde ask` records the asking terminal
+  (`terminal_app`, `terminal`) from Herdr's `HC_TERMINAL_ID`, Orca's `ORCA_PANE_KEY`,
+  T3 Code's `T3CODE_THREAD_ID`, or tmux, and `list --json` and `check --json` return it,
+  so terminal apps can match questions to their panes. Other apps can set
+  `DECYDE_TERMINAL_APP` and `DECYDE_TERMINAL`.
+
 ## [0.7.1] - 2026-11-17
 
 ### Changed
