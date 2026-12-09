@@ -51,7 +51,12 @@ CREATE TABLE IF NOT EXISTS questions (
   answered_at     TEXT,
   delivery        TEXT,                   -- pending | pushed via ... | skipped: ... | failed: ...
   delivered_at    TEXT,
-  acknowledged_at TEXT
+  acknowledged_at TEXT,
+  origin_host     TEXT,                   -- federation: the host that asked, when not this one
+  origin_instance TEXT,                   -- ... that host's instance id, so a reset DB never collides
+  origin_id       INTEGER,                -- ... and the question's id there
+  hub_id          INTEGER,                -- federation: this question's id on the hub
+  sync            TEXT                    -- federation: queued | dirty | synced (NULL when not federated)
 );
 CREATE INDEX IF NOT EXISTS questions_status ON questions(status);
 CREATE TABLE IF NOT EXISTS telegram_messages (  -- the Telegram message showing each question
@@ -59,6 +64,10 @@ CREATE TABLE IF NOT EXISTS telegram_messages (  -- the Telegram message showing 
   chat_id    INTEGER NOT NULL,
   message_id INTEGER NOT NULL,
   closed     INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS meta (         -- per-database facts, e.g. its federation instance id
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (     -- agent sessions that turned decyde on or off
   session_id      TEXT PRIMARY KEY,
@@ -69,7 +78,8 @@ CREATE TABLE IF NOT EXISTS sessions (     -- agent sessions that turned decyde o
 );
 """
 LATE_COLUMNS = ("tmux_pane", "tmux_socket", "session_id", "inbox_socket", "inbox_token", "codex_thread",
-                "waiter_pid", "relay_pid", "why", "attachments", "terminal_app", "terminal")
+                "waiter_pid", "relay_pid", "why", "attachments", "terminal_app", "terminal", "origin_host",
+                "origin_instance", "origin_id", "hub_id", "sync")
 
 
 def now() -> str:
@@ -86,7 +96,10 @@ def connect() -> sqlite3.Connection:
     have = {r[1] for r in conn.execute("PRAGMA table_info(questions)")}
     for col in LATE_COLUMNS:
         if col not in have:
-            conn.execute(f"ALTER TABLE questions ADD COLUMN {col} {'INTEGER' if col.endswith('_pid') else 'TEXT'}")
+            conn.execute(f"ALTER TABLE questions ADD COLUMN {col} "
+                         f"{'INTEGER' if col.endswith(('_pid', '_id')) and col != 'session_id' else 'TEXT'}")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS questions_origin "
+                 "ON questions(origin_instance, origin_id) WHERE origin_instance IS NOT NULL")
     return conn
 
 
@@ -141,3 +154,26 @@ def stop_wait_minutes() -> int:
 def human_name() -> str:
     """The person agents are asking. Used in answer prompts and the UI."""
     return load_config().get("name") or default_name()
+
+
+# ---------------------------------------------------------------- federation settings
+
+def host_name() -> str:
+    """How this host is labelled on other hosts ("mac", "mel")."""
+    import socket
+    return load_config().get("host_name") or socket.gethostname().split(".")[0]
+
+
+def instance_id() -> str:
+    """A random id made once per database, and kept in it. Questions are keyed across hosts by
+    it, so a host whose database was reset can never reuse an old question's answer."""
+    import uuid
+    conn = connect()
+    conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('instance', ?)", (uuid.uuid4().hex,))
+    return conn.execute("SELECT value FROM meta WHERE key='instance'").fetchone()[0]
+
+
+def hub() -> dict | None:
+    """This host's hub when it is a member: {transport, command, full_inbox}. None otherwise."""
+    h = load_config().get("hub")
+    return h if isinstance(h, dict) and h.get("transport") else None

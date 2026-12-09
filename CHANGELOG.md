@@ -4,6 +4,17 @@ All notable changes to decyde. Versions follow [semantic versioning](https://sem
 each one is a [GitHub release](https://github.com/HIGHEROPS-INC/decyde/releases), and the
 installer and `decyde update` install the latest release.
 
+## [0.8.0] - 2026-12-09
+
+### Added
+- **Several hosts, one inbox.** `decyde hub join "ssh me@box"` makes a host a member of
+  a hub. Its agents' questions are forwarded to the hub, answers come back within seconds
+  and are delivered on the asking host through its usual routes, and questions wait
+  locally while the hub is unreachable. `--full-inbox` also shows every question on the
+  member so it can be answered there. The TUI, web inbox, and Telegram show which host
+  asked (`mac #12`). Forwarded questions keep their terminal, beside `origin_host`.
+  Hosts that join nothing behave exactly as before. See `docs/federation.md`.
+
 ## [0.7.2] - 2026-12-02
 
 ### Added

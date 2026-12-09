@@ -222,6 +222,8 @@ def serve(port: int) -> None:
     threading.Thread(target=update_loop, args=(stop,), daemon=True).start()
     from decyde import telegram
     threading.Thread(target=telegram.run, args=(stop,), daemon=True).start()
+    from decyde import federation
+    threading.Thread(target=federation.member_loop, args=(stop,), daemon=True).start()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.daemon_threads = True
     print(f"decyde on http://127.0.0.1:{port}  (db: {DB_PATH})", flush=True)
