@@ -1,6 +1,6 @@
 # Federation design
 
-Status: approved 2026-12-01 (decyde #1422) and built on branch `federation-design`. Target release: 0.8.0, rollout only on Craig's OK.
+Status: approved 2026-12-01 (decyde #1422) and built on branch `federation-design`. Released in 0.8.0; trial rollout approved 2026-12-09 (decyde #1573).
 
 ## Goal
 
