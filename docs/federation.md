@@ -114,5 +114,7 @@ Both ends ran from scratch copies with their own `DECYDE_HOME` and ports 7727 an
 | Member database reset | new instance id, so old and new questions never mix |
 | Member killed with `kill -9` | its SSH client and the hub's stream both exit |
 | Forced-command key | valid operations run; a shell command is refused; the key's name wins over the name a member claims, and it cannot write to another member's question |
+| Delivery to a real pane on a member (2026-12-09) | asked from a tmux pane on the Mac, answered on the box: typed into the pane (`pushed via tmux`); the hub's copy had no pane fields, only `terminal` |
+| Claude inbox relay on a member (2026-12-09) | asked from a Claude Code session on the Mac, answered on the box: arrived in the session (`pushed via claude inbox`) |
 
-Not yet tested: delivery through herdr, tmux, and the Claude inbox relay on a member (that code is unchanged and only sees a local answer), a member running the live service under launchd or systemd, and handygr-linux.
+Not yet tested: the Herdr route on a member (it needs the Herdr TUI; the Herdr desktop app's panes are not visible to the `herdr` command, so `herdr_pane` is never set there), a member running the live service under launchd or systemd, and handygr-linux.
