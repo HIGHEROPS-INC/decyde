@@ -16,7 +16,7 @@ import time
 from datetime import datetime
 
 from decyde.attachments import note, with_tokens
-from decyde.store import connect, get_question, human_name, now
+from decyde.store import connect, get_question, human_name, now, stamp
 
 SHELLS = {"zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "csh", "nu", "login", "-zsh", "-bash"}
 # Text that means the agent is showing an approval dialog. Typing then could answer the dialog,
@@ -169,13 +169,13 @@ def deliver(conn, qid: int) -> None:
     finally:
         conn.execute(
             "UPDATE questions SET delivery=?, delivered_at=?, updated_at=? WHERE id=? AND delivery='pushing'",
-            (state, now() if state.startswith("pushed") else None, now(), qid))
+            (state, now() if state.startswith("pushed") else None, stamp(), qid))
 
 
 def mark_delivered(conn, qid: int, state: str) -> None:
     conn.execute(
         "UPDATE questions SET delivery=?, delivered_at=?, updated_at=? WHERE id=? AND delivery='pending'",
-        (state, now() if state.startswith("pushed") else None, now(), qid),
+        (state, now() if state.startswith("pushed") else None, stamp(), qid),
     )
 
 
@@ -209,7 +209,7 @@ def record_answer(conn, qid: int, text: str, background: bool = True, deliver_no
         "delivery=CASE WHEN origin_host IS NULL THEN 'pending' ELSE 'remote' END, "
         "sync=CASE WHEN sync IS NULL THEN NULL ELSE 'dirty' END, "
         "delivered_at=NULL, acknowledged_at=NULL WHERE id=?",
-        (with_tokens(text, len(attachments)), json.dumps(attachments) if attachments else None, now(), now(), qid),
+        (with_tokens(text, len(attachments)), json.dumps(attachments) if attachments else None, now(), stamp(), qid),
     )
     if not deliver_now:
         return
@@ -224,7 +224,7 @@ def dismiss_question(conn, qid: int) -> None:
         "UPDATE questions SET status='cancelled', updated_at=?, "
         "sync=CASE WHEN sync IS NULL THEN NULL ELSE 'dirty' END, "
         "answer=COALESCE(answer, ?) WHERE id=?",
-        (now(), f"Dismissed by {human_name()} without an answer.", qid),
+        (stamp(), f"Dismissed by {human_name()} without an answer.", qid),
     )
 
 

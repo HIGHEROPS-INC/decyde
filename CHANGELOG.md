@@ -4,6 +4,13 @@ All notable changes to decyde. Versions follow [semantic versioning](https://sem
 each one is a [GitHub release](https://github.com/HIGHEROPS-INC/decyde/releases), and the
 installer and `decyde update` install the latest release.
 
+## [Unreleased]
+
+### Fixed
+- Changes made within the same second are no longer missed. An answer could sit on the hub
+  until something else in the inbox changed, and an ack could be marked as sent without
+  reaching the hub. `updated_at` now has microseconds; other timestamps are unchanged.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added

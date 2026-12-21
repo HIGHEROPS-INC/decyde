@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from decyde import __version__
-from decyde.store import (KNOWN_AGENTS, PORT, URGENCIES, connect, get_question, load_config, now,
+from decyde.store import (KNOWN_AGENTS, PORT, URGENCIES, connect, get_question, load_config, now, stamp,
                           row_dict, save_config)
 
 
@@ -146,7 +146,7 @@ def cmd_ask(args) -> int:
         "herdr_pane, tmux_pane, tmux_socket, session_id, inbox_socket, inbox_token, codex_thread, title, "
         "question, context, why, options, recommendation, urgency, terminal_app, terminal) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (ts, ts, agent, args.name, args.task, args.project or Path(cwd).name.strip(), cwd, git_branch(cwd),
+        (ts, stamp(), agent, args.name, args.task, args.project or Path(cwd).name.strip(), cwd, git_branch(cwd),
          herdr, tmux_pane, tmux_socket, env.get("GROK_SESSION_ID") or env.get("CODEX_THREAD_ID"),
          env.get("CLAUDE_CODE_MESSAGING_SOCKET"), env.get("CLAUDE_CODE_MESSAGING_TOKEN"),
          env.get("CODEX_THREAD_ID"), args.title, args.question,
@@ -200,7 +200,7 @@ def cmd_relay(args) -> int:
                                 (args.id,)).rowcount:
                     state = push_claude_inbox(q)
                     conn.execute("UPDATE questions SET delivery=?, delivered_at=?, updated_at=? WHERE id=?",
-                                 (state, now() if state.startswith("pushed") else None, now(), args.id))
+                                 (state, now() if state.startswith("pushed") else None, stamp(), args.id))
                 return 0
             time.sleep(1)
         return 0
@@ -233,7 +233,7 @@ def cmd_wait(args) -> int:
                 if q["status"] == "answered":
                     conn.execute("UPDATE questions SET delivery='pushed via decyde wait', delivered_at=?, "
                                  "updated_at=? WHERE id=? AND (delivery IS NULL OR delivery NOT LIKE 'pushed%')",
-                                 (now(), now(), args.id))
+                                 (now(), stamp(), args.id))
                 print_q(q, args.json)
                 return exit_code(q)
             time.sleep(args.interval)
@@ -251,7 +251,7 @@ def cmd_ack(args) -> int:
         "UPDATE questions SET status='acknowledged', acknowledged_at=?, updated_at=?, "
         "sync=CASE WHEN sync IN ('synced', 'dirty') THEN 'dirty' ELSE sync END, "
         "delivery=CASE WHEN delivery='pending' THEN 'skipped: agent polled first' ELSE delivery END "
-        "WHERE id=?", (now(), now(), args.id))
+        "WHERE id=?", (now(), stamp(), args.id))
     print(f"#{args.id} acknowledged.")
     return 0
 
@@ -264,7 +264,7 @@ def cmd_cancel(args) -> int:
         return 1
     conn.execute("UPDATE questions SET status='cancelled', answer=?, updated_at=?, "
                  "sync=CASE WHEN sync IN ('synced', 'dirty') THEN 'dirty' ELSE sync END WHERE id=?",
-                 (f"Withdrawn by agent: {args.reason}" if args.reason else "Withdrawn by agent.", now(), args.id))
+                 (f"Withdrawn by agent: {args.reason}" if args.reason else "Withdrawn by agent.", stamp(), args.id))
     print(f"#{args.id} withdrawn.")
     return 0
 
