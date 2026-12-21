@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from decyde import __version__
-from decyde.store import (HOME, change_marker, connect, get_question, host_name, hub, instance_id, now,
+from decyde.store import (HOME, change_marker, connect, get_question, host_name, hub, instance_id, now, stamp,
                           row_dict)
 
 PROTOCOL = 1
@@ -80,7 +80,7 @@ def answer_columns(conn, qid: int, src: dict, delivery: str) -> None:
         "UPDATE questions SET status=?, answer=?, attachments=?, answered_at=?, acknowledged_at=?, "
         "delivery=?, delivered_at=NULL, updated_at=? WHERE id=?",
         (src["status"], src.get("answer"), json.dumps(saved) if saved else None, src.get("answered_at") or now(),
-         src.get("acknowledged_at"), delivery, now(), qid))
+         src.get("acknowledged_at"), delivery, stamp(), qid))
 
 
 # ---------------------------------------------------------------- hub side: `decyde remote <op>`
@@ -96,7 +96,7 @@ def hub_put(conn, member: str, instance: str, row: dict, pinned: bool = False) -
             "INSERT INTO questions (created_at, updated_at, agent, agent_name, task, project, cwd, git_branch, "
             "title, question, context, why, options, recommendation, urgency, status, origin_host, "
             "origin_instance, origin_id, terminal_app, terminal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?)",
-            (row.get("created_at") or ts, ts, row["agent"], row.get("agent_name"), row["task"], row.get("project"),
+            (row.get("created_at") or ts, stamp(), row["agent"], row.get("agent_name"), row["task"], row.get("project"),
              row.get("cwd"), row.get("git_branch"), row["title"], row["question"], row.get("context"),
              row.get("why"), json.dumps(row["options"]) if row.get("options") else None,
              row.get("recommendation"), row.get("urgency") or "normal", member, instance, row["id"],
@@ -109,16 +109,16 @@ def hub_put(conn, member: str, instance: str, row: dict, pinned: bool = False) -
         if pinned and q["origin_host"] != member:
             return {"error": f"question belongs to {q['origin_host']}, not {member}"}
         if q["origin_host"] != member:
-            conn.execute("UPDATE questions SET origin_host=?, updated_at=? WHERE id=?", (member, now(), hid))
+            conn.execute("UPDATE questions SET origin_host=?, updated_at=? WHERE id=?", (member, stamp(), hid))
     theirs, ours = row.get("status"), q["status"]
     if theirs in ("answered", "acknowledged") and ours == "open":
         answer_columns(conn, hid, row, "remote")  # answered on the asking host itself
     elif theirs == "acknowledged" and ours == "answered":
         conn.execute("UPDATE questions SET status='acknowledged', acknowledged_at=?, updated_at=? WHERE id=?",
-                     (row.get("acknowledged_at") or now(), now(), hid))
+                     (row.get("acknowledged_at") or now(), stamp(), hid))
     elif theirs == "cancelled" and ours == "open":
         conn.execute("UPDATE questions SET status='cancelled', answer=?, updated_at=? WHERE id=?",
-                     (row.get("answer") or "Withdrawn by agent.", now(), hid))
+                     (row.get("answer") or "Withdrawn by agent.", stamp(), hid))
     return {"hub_id": hid, "row": wire(get_question(conn, hid))}
 
 
@@ -292,7 +292,7 @@ def apply_own(conn, w: dict) -> None:
         answer_columns(conn, q["id"], {**w, "status": "answered", "acknowledged_at": None}, "pending")
     elif w["status"] == "cancelled" and q["status"] == "open":
         conn.execute("UPDATE questions SET status='cancelled', answer=?, updated_at=? WHERE id=?",
-                     (w.get("answer") or "Dismissed without an answer.", now(), q["id"]))
+                     (w.get("answer") or "Dismissed without an answer.", stamp(), q["id"]))
 
 
 def apply_copy(conn, w: dict) -> None:
@@ -308,7 +308,7 @@ def apply_copy(conn, w: dict) -> None:
             "title, question, context, why, options, recommendation, urgency, status, delivery, origin_host, "
             "origin_instance, origin_id, hub_id, sync, terminal_app, terminal) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','remote',?,?,?,?,'synced',?,?)",
-            (w.get("created_at") or ts, ts, w["agent"], w.get("agent_name"), w["task"], w.get("project"), w.get("cwd"),
+            (w.get("created_at") or ts, stamp(), w["agent"], w.get("agent_name"), w["task"], w.get("project"), w.get("cwd"),
              w.get("git_branch"), w["title"], w["question"], w.get("context"), w.get("why"),
              json.dumps(w["options"]) if w.get("options") else None, w.get("recommendation"),
              w.get("urgency") or "normal", w["origin_host"], w["origin_instance"], w["origin_id"], w["hub_id"],
@@ -318,14 +318,14 @@ def apply_copy(conn, w: dict) -> None:
         q = row_dict(r)
         if q["origin_host"] != w["origin_host"] or q["hub_id"] != w["hub_id"]:
             conn.execute("UPDATE questions SET origin_host=?, hub_id=?, updated_at=? WHERE id=?",
-                         (w["origin_host"], w["hub_id"], ts, q["id"]))
+                         (w["origin_host"], w["hub_id"], stamp(), q["id"]))
     if w["status"] == q["status"] and w.get("answer") == q.get("answer"):
         return
     if w["status"] in ("answered", "acknowledged"):
         answer_columns(conn, q["id"], w, "remote")
     else:
         conn.execute("UPDATE questions SET status=?, answer=?, updated_at=? WHERE id=?",
-                     (w["status"], w.get("answer"), ts, q["id"]))
+                     (w["status"], w.get("answer"), stamp(), q["id"]))
 
 
 def apply(conn, w: dict, me: str) -> None:

@@ -19,7 +19,7 @@ import sys
 import time
 
 from decyde.delivery import answer_prompt
-from decyde.store import connect, human_name, now, row_dict, stop_wait_minutes
+from decyde.store import connect, human_name, now, row_dict, stamp, stop_wait_minutes
 
 ASK_RE = re.compile(r"\b(decyde|dhub)\s+ask\b")
 ID_RE = re.compile(r"question #(\d+)|\"id\":\s*(\d+)")
@@ -101,7 +101,7 @@ def claim_answers(conn, session: str) -> list[dict]:
             continue  # the relay delivers this one through the inbox
         cur = conn.execute(
             "UPDATE questions SET delivery='pushed via agent hook', delivered_at=?, updated_at=? "
-            f"WHERE id=? AND {UNCLAIMED}", (now(), now(), r["id"]))
+            f"WHERE id=? AND {UNCLAIMED}", (now(), stamp(), r["id"]))
         if cur.rowcount:
             claimed.append(row_dict(r))
     return claimed

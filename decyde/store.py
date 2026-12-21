@@ -86,6 +86,12 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def stamp() -> str:
+    """For questions.updated_at only. Change detection and sync compare it, so two changes
+    within one second must differ. Sorts correctly against older whole-second values."""
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
 def connect() -> sqlite3.Connection:
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)  # holds per-session inbox tokens
     conn = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None)
