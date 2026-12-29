@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 from decyde import __version__
 from decyde.store import HOME, load_config
@@ -60,6 +61,16 @@ def available() -> str | None:
     """A newer version than this one, from the cache only (never touches the network)."""
     latest = cached().get("latest") if enabled() else None
     return latest if latest and parse(latest) > parse(__version__) else None
+
+
+def installed() -> str | None:
+    """The version on disk when it is not the one this process loaded: decyde was updated
+    while this process kept running, so it still runs the old code."""
+    try:
+        m = re.search(r'__version__ = "([^"]+)"', (Path(__file__).parent / "__init__.py").read_text())
+    except OSError:
+        return None
+    return m.group(1) if m and m.group(1) != __version__ else None
 
 
 def checkout_root():

@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS questions (
   origin_instance TEXT,                   -- ... that host's instance id, so a reset DB never collides
   origin_id       INTEGER,                -- ... and the question's id there
   hub_id          INTEGER,                -- federation: this question's id on the hub
-  sync            TEXT                    -- federation: queued | dirty | synced (NULL when not federated)
+  sync            TEXT,                   -- federation: queued | dirty | synced (NULL when not federated)
+  hub_status      TEXT                    -- federation: a copy's status as the hub last reported it
 );
 CREATE INDEX IF NOT EXISTS questions_status ON questions(status);
 CREATE TABLE IF NOT EXISTS telegram_messages (  -- the Telegram message showing each question
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS sessions (     -- agent sessions that turned decyde o
 """
 LATE_COLUMNS = ("tmux_pane", "tmux_socket", "session_id", "inbox_socket", "inbox_token", "codex_thread",
                 "waiter_pid", "relay_pid", "why", "attachments", "terminal_app", "terminal", "origin_host",
-                "origin_instance", "origin_id", "hub_id", "sync")
+                "origin_instance", "origin_id", "hub_id", "sync", "hub_status")
 
 
 def now() -> str:
@@ -98,6 +99,9 @@ def connect() -> sqlite3.Connection:
         if col not in have:
             conn.execute(f"ALTER TABLE questions ADD COLUMN {col} "
                          f"{'INTEGER' if col.endswith(('_pid', '_id')) and col != 'session_id' else 'TEXT'}")
+            if col == "hub_status":  # copies already here: an answer never forwarded still reads as open
+                conn.execute("UPDATE questions SET hub_status=CASE WHEN status='answered' AND delivery IS NOT 'remote' "
+                             "THEN 'open' ELSE status END WHERE origin_host IS NOT NULL")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS questions_origin "
                  "ON questions(origin_instance, origin_id) WHERE origin_instance IS NOT NULL")
     return conn

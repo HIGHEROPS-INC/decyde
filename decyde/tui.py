@@ -87,7 +87,7 @@ def tui(show_splash: bool = True) -> None:
         conn = connect()
         st = {"view": 0, "sel": 0, "scroll": 0, "dscroll": 0, "dsel": None, "flash": "",
               "marker": None, "seen": None, "rows": [], "hits": [], "list": (0, 0), "detail": (0, 0),
-              "grid": [], "press": None, "selection": None}
+              "grid": [], "press": None, "selection": None, "stale": None}
 
         # ---- input
 
@@ -251,6 +251,10 @@ def tui(show_splash: bool = True) -> None:
                                   C["dim"], None))
             return lines
 
+        def stale_note() -> str:
+            """This window runs the code it started with; say so once decyde has been updated."""
+            return f"decyde was updated to {st['stale']}: quit (q) and reopen this window" if st["stale"] else ""
+
         def draw(bar=None):
             scr.erase()
             st["hits"] = []
@@ -263,11 +267,11 @@ def tui(show_splash: bool = True) -> None:
             stat_attr = C["purple4"] | curses.A_BOLD if opn else C["dim"]
             if splash.big_header_fits(h, W):
                 newer = update.available()
+                notice = stale_note() or (f"decyde {newer} is available: run `decyde update`" if newer else "")
                 header.draw(scr, C, put, [
                     (prompt, C["dim"]),
                     (splash.TAGLINE, C["teal2"]),
-                    (f"decyde {newer} is available: run `decyde update`" if newer else "",
-                     C["purple4"] | curses.A_BOLD),
+                    (notice, C["purple4"] | curses.A_BOLD),
                     (stats, stat_attr),
                     (f"http://127.0.0.1:{PORT} · v{__version__}", C["faint"]),
                     ("by HigherOps", C["purple2"]),  # sits on the logo's last row, a small sign-off
@@ -277,8 +281,10 @@ def tui(show_splash: bool = True) -> None:
                 put(0, 1, prompt + ":~$ ", C["dim"])
                 put(0, 1 + len(prompt) + 4, "decyde", C["purple3"] | curses.A_BOLD)
                 put(0, 1 + len(prompt) + 11, f"v{__version__}", C["faint"])
+                if stale_note():
+                    put(1, 1, stale_note(), C["purple4"] | curses.A_BOLD, W - 2)
                 put(0, max(30, W - len(stats) - 2), stats, stat_attr)
-                tabs_y = 1
+                tabs_y = 2 if stale_note() else 1
             x = 1
             for i, (_, label, want) in enumerate(VIEWS):
                 n = sum(q["status"] in want for q in st["rows"])
@@ -580,6 +586,7 @@ def tui(show_splash: bool = True) -> None:
         while True:
             if time.time() - last_check >= 1:
                 last_check = time.time()
+                st["stale"] = update.installed()
                 m = change_marker(conn)
                 if m != st["marker"]:
                     st["marker"] = m
