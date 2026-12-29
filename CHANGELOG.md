@@ -13,6 +13,10 @@ installer and `decyde update` install the latest release.
   service now forwards any answer or dismissal that the hub has not seen, whichever
   window saved it.
 
+- **A background `decyde wait` always gets the answer.** The Claude inbox relay used to race
+  it, and Claude Code can hold a relayed message for approval in a session that skips
+  permission prompts. The relay now stands aside while the agent's own wait is running.
+
 ### Added
 - The TUI says when decyde has been updated since the window was opened, and asks to be
   reopened.
