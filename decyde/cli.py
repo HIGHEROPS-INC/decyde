@@ -183,7 +183,7 @@ RELAY_DAYS = 7
 
 
 def cmd_relay(args) -> int:
-    from decyde.delivery import push_claude_inbox
+    from decyde.delivery import push_claude_inbox, waiter_alive
     from decyde.hooks import UNCLAIMED
     conn = connect()
     conn.execute("UPDATE questions SET relay_pid=? WHERE id=?", (os.getpid(), args.id))
@@ -196,6 +196,9 @@ def cmd_relay(args) -> int:
             if not q.get("inbox_socket") or not os.path.exists(q["inbox_socket"]):
                 return 0  # the session ended; the hooks or polling take over
             if q["status"] == "answered":
+                if waiter_alive(q):  # the agent's own `decyde wait` hands it over; Claude Code may
+                    time.sleep(1)    # hold an inbox message for approval, and a wait is never held
+                    continue
                 if conn.execute(f"UPDATE questions SET delivery='pushing' WHERE id=? AND {UNCLAIMED}",
                                 (args.id,)).rowcount:
                     state = push_claude_inbox(q)

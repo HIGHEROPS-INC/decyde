@@ -4,6 +4,23 @@ All notable changes to decyde. Versions follow [semantic versioning](https://sem
 each one is a [GitHub release](https://github.com/HIGHEROPS-INC/decyde/releases), and the
 installer and `decyde update` install the latest release.
 
+## [0.8.1] - 2026-12-28
+
+### Fixed
+- **Answers given in a window opened before an update reach the hub.** A TUI left open
+  across the 0.8.0 update kept running the older code, which saved an answer to another
+  host's question without forwarding it, so the asking agent never got it. A member's
+  service now forwards any answer or dismissal that the hub has not seen, whichever
+  window saved it.
+
+- **A background `decyde wait` always gets the answer.** The Claude inbox relay used to race
+  it, and Claude Code can hold a relayed message for approval in a session that skips
+  permission prompts. The relay now stands aside while the agent's own wait is running.
+
+### Added
+- The TUI says when decyde has been updated since the window was opened, and asks to be
+  reopened.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added

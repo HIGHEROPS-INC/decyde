@@ -306,16 +306,18 @@ def apply_copy(conn, w: dict) -> None:
         c = conn.execute(
             "INSERT INTO questions (created_at, updated_at, agent, agent_name, task, project, cwd, git_branch, "
             "title, question, context, why, options, recommendation, urgency, status, delivery, origin_host, "
-            "origin_instance, origin_id, hub_id, sync, terminal_app, terminal) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','remote',?,?,?,?,'synced',?,?)",
+            "origin_instance, origin_id, hub_id, sync, terminal_app, terminal, hub_status) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','remote',?,?,?,?,'synced',?,?,?)",
             (w.get("created_at") or ts, ts, w["agent"], w.get("agent_name"), w["task"], w.get("project"), w.get("cwd"),
              w.get("git_branch"), w["title"], w["question"], w.get("context"), w.get("why"),
              json.dumps(w["options"]) if w.get("options") else None, w.get("recommendation"),
              w.get("urgency") or "normal", w["origin_host"], w["origin_instance"], w["origin_id"], w["hub_id"],
-             w.get("terminal_app"), w.get("terminal")))
+             w.get("terminal_app"), w.get("terminal"), w["status"]))
         q = get_question(conn, c.lastrowid)
     else:
         q = row_dict(r)
+        # Before the status itself, so requeue_unsent never takes the hub's news for a local answer.
+        conn.execute("UPDATE questions SET hub_status=? WHERE id=?", (w["status"], q["id"]))
         if q["origin_host"] != w["origin_host"] or q["hub_id"] != w["hub_id"]:
             conn.execute("UPDATE questions SET origin_host=?, hub_id=?, updated_at=? WHERE id=?",
                          (w["origin_host"], w["hub_id"], ts, q["id"]))
@@ -345,7 +347,8 @@ def push_one(conn, h: dict, me: str, q: dict) -> None:
     body = {"hub_id": q["hub_id"], "dismiss": q["status"] == "cancelled", "answer": q.get("answer"),
             "images": images_out(q)}
     res = call(h, "answer", body)
-    conn.execute("UPDATE questions SET sync='synced' WHERE id=? AND updated_at=?", (q["id"], q["updated_at"]))
+    conn.execute("UPDATE questions SET sync='synced', hub_status=status WHERE id=? AND updated_at=?",
+                 (q["id"], q["updated_at"]))
     if res.get("row"):
         apply_copy(conn, res["row"])
     if not res.get("result", "").startswith("applied"):
@@ -356,7 +359,16 @@ def waiting(conn) -> int:
     return conn.execute("SELECT COUNT(*) FROM questions WHERE sync IN ('queued', 'dirty')").fetchone()[0]
 
 
+def requeue_unsent(conn) -> None:
+    """An answer or dismissal saved here without the forwarding mark, for a question asked on
+    another host. A window left open across an update runs the code it started with, and code
+    from before federation saves the answer and stops there. The hub still has it open."""
+    conn.execute("UPDATE questions SET sync='dirty', delivery='remote' WHERE origin_host IS NOT NULL "
+                 "AND sync='synced' AND hub_status='open' AND status IN ('answered', 'cancelled')")
+
+
 def push_loop(conn, h: dict, me: str) -> None:
+    requeue_unsent(conn)
     for r in conn.execute("SELECT * FROM questions WHERE sync IN ('queued', 'dirty') ORDER BY id").fetchall():
         push_one(conn, h, me, row_dict(r))
     save_state(queued=waiting(conn))
